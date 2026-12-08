@@ -36,14 +36,13 @@ ttm/
 
 ## 🔧 Local Development Setup
 
-### 1. Database Setup
-- Create a cluster on [MongoDB Atlas](https://www.mongodb.com/atlas).
-- Whitelist your current IP in **Security -> Network Access**.
-- Get your connection string (e.g., `mongodb+srv://user:pass@cluster.mongodb.net/...`).
+### 1. Database Setup (Offline Local MongoDB)
+- Install and start MongoDB Community locally (e.g. `brew services start mongodb-community@7.0`).
+- By default, the backend connects to `mongodb://localhost:27017/team_task_manager` with no internet required.
 
 ### 2. Backend Configuration
-The backend uses **environment variables** for security. You can set these in your IDE or shell:
-- `MONGODB_URI`: Your Atlas connection string.
+The backend uses **environment variables** for production overrides (optional for local development):
+- `MONGODB_URI`: Defaults to `mongodb://localhost:27017/team_task_manager`. Override for cloud/production MongoDB.
 - `JWT_SECRET`: A long random string (min 32 chars).
 - `CORS_ORIGINS`: `http://localhost:5173` (comma-separated for more).
 
@@ -75,8 +74,8 @@ This project is **pre-configured** for [Railway.app](https://railway.app).
     -   **Frontend**: Add another service from the same repo. Set Root Directory to `frontend/`.
 3.  **Configure Variables** (Railway Tab):
     -   **Backend Variables**:
-        -   `MONGODB_URI`: `mongodb+srv://nmourya236:QBmR1qWlCmEjsRtn@cluster0.b50r9lr.mongodb.net/team_task_manager?retryWrites=true&w=majority&appName=Cluster0`
-        -   `JWT_SECRET`: `TTM_SuperSecretKey_2024_ChangeInProduction_MustBe256BitsLong`
+        -   `MONGODB_URI`: `<your-mongodb-connection-string>`
+        -   `JWT_SECRET`: `<your-256-bit-random-secret>`
         -   `CORS_ORIGINS`: `https://your-frontend-domain.up.railway.app,http://localhost:5173`
     -   **Frontend Variables**:
         -   `VITE_API_URL`: `https://your-backend-domain.up.railway.app/api`
