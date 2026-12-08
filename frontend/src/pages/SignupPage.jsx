@@ -3,27 +3,42 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { authApi } from '../api/api';
 import toast from 'react-hot-toast';
-import { Rocket, User, Mail, Lock, ShieldCheck, ArrowRight } from 'lucide-react';
+import { Rocket, User, Mail, Lock, KeyRound, ArrowRight, Eye, EyeOff, Check } from 'lucide-react';
 
 export default function SignupPage() {
   const navigate = useNavigate();
   const { login } = useAuth();
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'MEMBER' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', adminInviteCode: '' });
+  const [showPassword, setShowPassword] = useState(false);
+  const [showInvite, setShowInvite] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  const hasMinLen = form.password.length >= 8;
+  const hasLetter = /[A-Za-z]/.test(form.password);
+  const hasDigit = /\d/.test(form.password);
+  const isPasswordValid = hasMinLen && hasLetter && hasDigit;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (!/^(?=.*[A-Za-z])(?=.*\d).{8,100}$/.test(form.password)) {
+    if (!isPasswordValid) {
       setError('Password must be at least 8 characters and include a letter and a number.');
       return;
     }
     setLoading(true);
     try {
-      const res = await authApi.signup(form);
+      const payload = {
+        name: form.name,
+        email: form.email,
+        password: form.password,
+      };
+      if (form.adminInviteCode.trim()) {
+        payload.adminInviteCode = form.adminInviteCode.trim();
+      }
+      const res = await authApi.signup(payload);
       login(res.data);
-      toast.success(`Account created! Welcome to the grid, ${res.data.user.name}!`);
+      toast.success(`Account created! Welcome, ${res.data.user.name}!`);
       navigate('/dashboard');
     } catch (err) {
       setError(err.response?.data?.error || 'Registration failed. Please try again.');
@@ -37,92 +52,130 @@ export default function SignupPage() {
       <div className="auth-card">
         <div className="auth-logo">
           <div className="auth-logo-icon">
-            <Rocket size={32} color="#fff" />
+            <Rocket size={30} color="#fff" />
           </div>
           <h1 className="auth-title">Create <span className="text-gradient">Account</span></h1>
-          <p className="auth-subtitle">Join the professional workspace</p>
+          <p className="auth-subtitle">Join your team workspace</p>
         </div>
 
         <form onSubmit={handleSubmit} className="auth-form">
           {error && (
             <div style={{
-              background: '#fee2e2',
+              background: '#fef2f2',
               border: '1px solid #fecaca',
-              borderRadius: '12px',
-              padding: '1rem',
+              borderRadius: '10px',
+              padding: '0.85rem 1rem',
               fontSize: '0.85rem',
-              color: '#ef4444',
+              color: '#dc2626',
               fontWeight: 600,
               textAlign: 'center',
-              marginBottom: '1.5rem'
-            }}>{error}</div>
+              marginBottom: '1.25rem',
+            }}>
+              {error}
+            </div>
           )}
 
           <div className="form-group">
-            <label className="form-label">Full Name</label>
-            <div style={{ position: 'relative' }}>
-              <User size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+            <label className="form-label" htmlFor="signup-name">Full Name</label>
+            <div className="input-with-icon">
+              <User size={18} className="input-icon-left" />
               <input
+                id="signup-name"
                 type="text"
+                autoComplete="name"
                 className="form-input"
-                style={{ paddingLeft: '3rem' }}
+                style={{ paddingLeft: '2.75rem' }}
                 placeholder="Ex. John Doe"
                 value={form.name}
-                onChange={e => setForm({ ...form, name: e.target.value })}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                minLength={2}
+                maxLength={50}
                 required
               />
             </div>
           </div>
 
           <div className="form-group">
-            <label className="form-label">Email Address</label>
-            <div style={{ position: 'relative' }}>
-              <Mail size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+            <label className="form-label" htmlFor="signup-email">Email Address</label>
+            <div className="input-with-icon">
+              <Mail size={18} className="input-icon-left" />
               <input
+                id="signup-email"
                 type="email"
+                autoComplete="email"
                 className="form-input"
-                style={{ paddingLeft: '3rem' }}
+                style={{ paddingLeft: '2.75rem' }}
                 placeholder="you@example.com"
                 value={form.email}
-                onChange={e => setForm({ ...form, email: e.target.value })}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
                 required
               />
             </div>
           </div>
 
           <div className="form-group">
-            <label className="form-label">Password</label>
-            <div style={{ position: 'relative' }}>
-              <Lock size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+            <label className="form-label" htmlFor="signup-password">Password</label>
+            <div className="input-with-icon">
+              <Lock size={18} className="input-icon-left" />
               <input
-                type="password"
+                id="signup-password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 className="form-input"
-                style={{ paddingLeft: '3rem' }}
+                style={{ paddingLeft: '2.75rem', paddingRight: '2.75rem' }}
                 placeholder="Min. 8 chars (letters & numbers)"
                 value={form.password}
-                onChange={e => setForm({ ...form, password: e.target.value })}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
                 required
               />
-            </div>
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Account Role</label>
-            <div style={{ position: 'relative' }}>
-              <ShieldCheck size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', zIndex: 1 }} />
-              <select
-                className="form-select"
-                style={{ paddingLeft: '3rem' }}
-                value={form.role}
-                onChange={e => setForm({ ...form, role: e.target.value })}
+              <button
+                type="button"
+                className="password-toggle-btn"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
-                <option value="MEMBER">Standard Member</option>
-                <option value="ADMIN">Administrator</option>
-              </select>
+                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: '0.85rem', flexWrap: 'wrap', marginTop: '0.35rem', fontSize: '0.75rem' }}>
+              <RuleCheck met={hasMinLen} label="8+ chars" />
+              <RuleCheck met={hasLetter} label="Letter" />
+              <RuleCheck met={hasDigit} label="Number" />
             </div>
           </div>
 
-          <button type="submit" className="btn btn-primary w-full btn-lg" disabled={loading} style={{ marginTop: '1.5rem' }}>
+          <div style={{ marginBottom: '1rem' }}>
+            <button
+              type="button"
+              onClick={() => setShowInvite((v) => !v)}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: 'var(--text-secondary)',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                padding: 0,
+              }}
+            >
+              {showInvite ? '− Hide admin invite code' : '+ Have an admin invite code?'}
+            </button>
+            {showInvite && (
+              <div className="input-with-icon" style={{ marginTop: '0.5rem' }}>
+                <KeyRound size={16} className="input-icon-left" />
+                <input
+                  type="password"
+                  className="form-input"
+                  style={{ paddingLeft: '2.6rem' }}
+                  placeholder="Optional admin invite code"
+                  value={form.adminInviteCode}
+                  onChange={(e) => setForm({ ...form, adminInviteCode: e.target.value })}
+                />
+              </div>
+            )}
+          </div>
+
+          <button type="submit" className="btn btn-primary w-full btn-lg" disabled={loading}>
             {loading ? 'Creating account...' : (
               <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 Sign Up <ArrowRight size={18} />
@@ -131,11 +184,25 @@ export default function SignupPage() {
           </button>
         </form>
 
-        <div style={{ marginTop: '2.5rem', textAlign: 'center', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
+        <div style={{ marginTop: '1.75rem', textAlign: 'center', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
           Already have an account?{' '}
           <Link to="/login" style={{ color: 'var(--accent)', fontWeight: 700, textDecoration: 'none' }}>Sign In</Link>
         </div>
       </div>
     </div>
+  );
+}
+
+function RuleCheck({ met, label }) {
+  return (
+    <span style={{
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '0.25rem',
+      color: met ? '#059669' : 'var(--text-muted)',
+      fontWeight: met ? 600 : 500,
+    }}>
+      <Check size={12} /> {label}
+    </span>
   );
 }

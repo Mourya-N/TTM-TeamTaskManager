@@ -72,35 +72,48 @@ export const authApi = {
 
 // Projects
 export const projectApi = {
-  getAll:      ()           => api.get('/projects'),
-  getOne:      (id)         => api.get(`/projects/${id}`),
-  create:      (data)       => api.post('/projects', data),
-  update:      (id, data)   => api.put(`/projects/${id}`, data),
-  delete:      (id)         => api.delete(`/projects/${id}`),
-  addMember:   (id, data)   => api.post(`/projects/${id}/members`, data),
-  removeMember:(id, mId)    => api.delete(`/projects/${id}/members/${mId}`),
+  getAll:        ()         => api.get('/projects'),
+  getOne:        (id)       => api.get(`/projects/${id}`),
+  create:        (data)     => api.post('/projects', data),
+  update:        (id, data) => api.put(`/projects/${id}`, data),
+  delete:        (id)       => api.delete(`/projects/${id}`),
+  addMember:     (id, data) => api.post(`/projects/${id}/members`, data),
+  removeMember:  (id, mId)  => api.delete(`/projects/${id}/members/${mId}`),
+  getActivities: (id, limit = 25) => api.get(`/projects/${id}/activities`, { params: { limit } }),
 };
 
 // Tasks
 export const taskApi = {
-  create:          (data)     => api.post('/tasks', data),
-  getByProject:    (projectId)=> api.get(`/tasks/project/${projectId}`),
-  getMy:           ()         => api.get('/tasks/my'),
-  getOne:          (id)       => api.get(`/tasks/${id}`),
-  update:          (id, data) => api.put(`/tasks/${id}`, data),
-  delete:          (id)       => api.delete(`/tasks/${id}`),
+  create:        (data)          => api.post('/tasks', data),
+  search:        (params)        => api.get('/tasks', { params }),
+  getByProject:  (projectId)     => api.get(`/tasks/project/${projectId}`),
+  getMy:         ()              => api.get('/tasks/my'),
+  getOne:        (id)            => api.get(`/tasks/${id}`),
+  update:        (id, data)      => api.put(`/tasks/${id}`, data),
+  delete:        (id)            => api.delete(`/tasks/${id}`),
+  addSubtask:    (id, data)      => api.post(`/tasks/${id}/subtasks`, data),
+  updateSubtask: (id, subId, d)  => api.patch(`/tasks/${id}/subtasks/${subId}`, d),
+  deleteSubtask: (id, subId)     => api.delete(`/tasks/${id}/subtasks/${subId}`),
+  getComments:   (id)            => api.get(`/tasks/${id}/comments`),
+  addComment:    (id, data)      => api.post(`/tasks/${id}/comments`, data),
+  updateComment: (id, cId, data) => api.put(`/tasks/${id}/comments/${cId}`, data),
+  deleteComment: (id, cId)       => api.delete(`/tasks/${id}/comments/${cId}`),
 };
 
-// Dashboard
+// Dashboard & Activities
 export const dashboardApi = {
-  getStats: () => api.get('/dashboard'),
+  getStats:      () => api.get('/dashboard'),
+  getActivities: (limit = 20) => api.get('/activities/my', { params: { limit } }),
 };
 
 // Users
 export const userApi = {
-  getAll:     () => api.get('/users'),
-  getMe:      () => api.get('/users/me'),
-  updateRole: (id, role) => api.patch(`/users/${id}/role`, { role }),
+  getAll:        ()           => api.get('/users'),
+  search:        (q)          => api.get('/users/search', { params: { q } }),
+  getMe:         ()           => api.get('/users/me'),
+  updateProfile: (data)       => api.put('/users/me', data),
+  updateRole:    (id, role)   => api.patch(`/users/${id}/role`, { role }),
+  updateStatus:  (id, active) => api.patch(`/users/${id}/status`, { active }),
 };
 
 export default api;
