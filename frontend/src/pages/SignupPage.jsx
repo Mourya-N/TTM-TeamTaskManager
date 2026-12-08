@@ -15,8 +15,8 @@ export default function SignupPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    if (form.password.length < 6) {
-      setError('Password must be at least 6 characters for security clearance.');
+    if (!/^(?=.*[A-Za-z])(?=.*\d).{8,100}$/.test(form.password)) {
+      setError('Password must be at least 8 characters and include a letter and a number.');
       return;
     }
     setLoading(true);
@@ -98,7 +98,7 @@ export default function SignupPage() {
                 type="password"
                 className="form-input"
                 style={{ paddingLeft: '3rem' }}
-                placeholder="Min. 6 characters"
+                placeholder="Min. 8 chars (letters & numbers)"
                 value={form.password}
                 onChange={e => setForm({ ...form, password: e.target.value })}
                 required

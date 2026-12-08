@@ -14,12 +14,28 @@ export function AuthProvider({ children }) {
     setUser(authResponse.user);
     localStorage.setItem('ttm_token', authResponse.token);
     localStorage.setItem('ttm_user', JSON.stringify(authResponse.user));
+    if (authResponse.refreshToken) {
+      localStorage.setItem('ttm_refresh_token', authResponse.refreshToken);
+    }
   }, []);
 
   const logout = useCallback(() => {
+    const refreshToken = localStorage.getItem('ttm_refresh_token');
+    const accessToken = localStorage.getItem('ttm_token');
+    if (accessToken) {
+      fetch(`${import.meta.env.VITE_API_URL || '/api'}/auth/logout`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ refreshToken }),
+      }).catch(() => {});
+    }
     setToken(null);
     setUser(null);
     localStorage.removeItem('ttm_token');
+    localStorage.removeItem('ttm_refresh_token');
     localStorage.removeItem('ttm_user');
   }, []);
 

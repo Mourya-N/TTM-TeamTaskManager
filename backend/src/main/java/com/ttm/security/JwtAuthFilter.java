@@ -6,19 +6,20 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.List;
 
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
+
+    private static final Logger log = LoggerFactory.getLogger(JwtAuthFilter.class);
 
     private final JwtUtils jwtUtils;
     private final UserRepository userRepository;
@@ -39,34 +40,32 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             return;
         }
 
-        String token = authHeader.substring(7);
+        String token = authHeader.substring(7).trim();
+        if (token.isEmpty()) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
         try {
             String email = jwtUtils.extractEmail(token);
-            String role  = jwtUtils.extractRole(token);
-
             if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                User user = userRepository.findByEmail(email).orElse(null);
-                if (user != null) {
-                    UserDetails userDetails = org.springframework.security.core.userdetails.User
-                            .withUsername(email)
-                            .password(user.getPassword())
-                            .authorities(new SimpleGrantedAuthority("ROLE_" + role))
-                            .build();
-
-                    if (jwtUtils.isTokenValid(token, userDetails)) {
+                User user = userRepository.findByEmail(email.toLowerCase()).orElse(null);
+                if (user != null && user.isActive() && !user.isLocked()) {
+                    UserPrincipal principal = new UserPrincipal(user);
+                    if (jwtUtils.isTokenValid(token, principal)) {
                         UsernamePasswordAuthenticationToken authToken =
                                 new UsernamePasswordAuthenticationToken(
-                                        userDetails, null, userDetails.getAuthorities());
+                                        principal, null, principal.getAuthorities());
                         authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                         SecurityContextHolder.getContext().setAuthentication(authToken);
 
                         request.setAttribute("userId", user.getId());
-                        request.setAttribute("userRole", user.getRole().name());
+                        request.setAttribute("userRole", principal.getRole().name());
                     }
                 }
             }
         } catch (Exception e) {
-            logger.warn("JWT processing failed: " + e.getMessage());
+            log.debug("JWT authentication rejected: {}", e.getMessage());
         }
 
         filterChain.doFilter(request, response);

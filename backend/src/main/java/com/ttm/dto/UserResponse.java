@@ -2,20 +2,28 @@ package com.ttm.dto;
 
 import com.ttm.model.User;
 
+import java.time.LocalDateTime;
+
 public class UserResponse {
     private String id;
     private String name;
     private String email;
     private String role;
     private String avatarColor;
+    private boolean active;
+    private LocalDateTime createdAt;
+    private LocalDateTime lastLoginAt;
 
     public static UserResponse from(User user) {
         UserResponse dto = new UserResponse();
         dto.id = user.getId();
         dto.name = user.getName();
         dto.email = user.getEmail();
-        dto.role = user.getRole().name();
+        dto.role = user.getRole() != null ? user.getRole().name() : User.Role.MEMBER.name();
         dto.avatarColor = user.getAvatarColor();
+        dto.active = user.isActive();
+        dto.createdAt = user.getCreatedAt();
+        dto.lastLoginAt = user.getLastLoginAt();
         return dto;
     }
 
@@ -33,4 +41,13 @@ public class UserResponse {
 
     public String getAvatarColor() { return avatarColor; }
     public void setAvatarColor(String avatarColor) { this.avatarColor = avatarColor; }
+
+    public boolean isActive() { return active; }
+    public void setActive(boolean active) { this.active = active; }
+
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
+    public LocalDateTime getLastLoginAt() { return lastLoginAt; }
+    public void setLastLoginAt(LocalDateTime lastLoginAt) { this.lastLoginAt = lastLoginAt; }
 }

@@ -16,12 +16,43 @@ api.interceptors.request.use(config => {
   return config;
 });
 
-// Handle 401 globally
+// Handle 401 globally with transparent refresh token retry
+let refreshPromise = null;
+
 api.interceptors.response.use(
   res => res,
-  err => {
-    if (err.response?.status === 401) {
+  async err => {
+    const originalRequest = err.config;
+    const status = err.response?.status;
+    const isAuthRoute = originalRequest?.url?.includes('/auth/login')
+      || originalRequest?.url?.includes('/auth/signup')
+      || originalRequest?.url?.includes('/auth/refresh');
+
+    if (status === 401 && !originalRequest?._retry && !isAuthRoute) {
+      const refreshToken = localStorage.getItem('ttm_refresh_token');
+      if (refreshToken) {
+        originalRequest._retry = true;
+        try {
+          if (!refreshPromise) {
+            refreshPromise = axios.post(`${BASE_URL}/auth/refresh`, { refreshToken })
+              .finally(() => { refreshPromise = null; });
+          }
+          const res = await refreshPromise;
+          localStorage.setItem('ttm_token', res.data.token);
+          if (res.data.refreshToken) {
+            localStorage.setItem('ttm_refresh_token', res.data.refreshToken);
+          }
+          if (res.data.user) {
+            localStorage.setItem('ttm_user', JSON.stringify(res.data.user));
+          }
+          originalRequest.headers.Authorization = `Bearer ${res.data.token}`;
+          return api(originalRequest);
+        } catch {
+          // Fall through to logout redirect
+        }
+      }
       localStorage.removeItem('ttm_token');
+      localStorage.removeItem('ttm_refresh_token');
       localStorage.removeItem('ttm_user');
       window.location.href = '/login';
     }
@@ -31,8 +62,12 @@ api.interceptors.response.use(
 
 // Auth
 export const authApi = {
-  signup: (data) => api.post('/auth/signup', data),
-  login:  (data) => api.post('/auth/login', data),
+  signup:         (data) => api.post('/auth/signup', data),
+  login:          (data) => api.post('/auth/login', data),
+  refresh:        (data) => api.post('/auth/refresh', data),
+  logout:         (data) => api.post('/auth/logout', data),
+  logoutAll:      ()     => api.post('/auth/logout-all'),
+  changePassword: (data) => api.post('/auth/change-password', data),
 };
 
 // Projects

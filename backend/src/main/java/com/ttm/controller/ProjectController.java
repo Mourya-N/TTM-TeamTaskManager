@@ -1,9 +1,13 @@
 package com.ttm.controller;
 
+import com.ttm.dto.ActivityDto;
 import com.ttm.dto.ProjectDto;
+import com.ttm.security.SecurityUtils;
+import com.ttm.security.UserPrincipal;
+import com.ttm.service.ActivityService;
 import com.ttm.service.ProjectService;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,88 +19,70 @@ import java.util.Map;
 public class ProjectController {
 
     private final ProjectService projectService;
+    private final ActivityService activityService;
 
-    public ProjectController(ProjectService projectService) {
+    public ProjectController(ProjectService projectService, ActivityService activityService) {
         this.projectService = projectService;
+        this.activityService = activityService;
     }
 
     @PostMapping
-    public ResponseEntity<?> createProject(@Valid @RequestBody ProjectDto.CreateRequest request,
-                                            HttpServletRequest httpRequest) {
-        try {
-            String userId = (String) httpRequest.getAttribute("userId");
-            return ResponseEntity.ok(projectService.createProject(userId, request));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<ProjectDto.ProjectResponse> createProject(
+            @Valid @RequestBody ProjectDto.CreateRequest request) {
+        UserPrincipal principal = SecurityUtils.requireCurrentUser();
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(projectService.createProject(principal.getId(), request));
     }
 
     @GetMapping
-    public ResponseEntity<List<ProjectDto.ProjectResponse>> getProjects(HttpServletRequest httpRequest) {
-        String userId = (String) httpRequest.getAttribute("userId");
-        String role   = (String) httpRequest.getAttribute("userRole");
-        return ResponseEntity.ok(projectService.getUserProjects(userId, "ADMIN".equals(role)));
+    public ResponseEntity<List<ProjectDto.ProjectResponse>> getProjects() {
+        UserPrincipal principal = SecurityUtils.requireCurrentUser();
+        return ResponseEntity.ok(projectService.getUserProjects(principal.getId(), principal.isAdmin()));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<?> getProject(@PathVariable String id, HttpServletRequest httpRequest) {
-        try {
-            String userId = (String) httpRequest.getAttribute("userId");
-            String role   = (String) httpRequest.getAttribute("userRole");
-            return ResponseEntity.ok(projectService.getProject(id, userId, "ADMIN".equals(role)));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<ProjectDto.ProjectResponse> getProject(@PathVariable String id) {
+        UserPrincipal principal = SecurityUtils.requireCurrentUser();
+        return ResponseEntity.ok(projectService.getProject(id, principal.getId(), principal.isAdmin()));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<?> updateProject(@PathVariable String id,
-                                            @RequestBody ProjectDto.UpdateRequest request,
-                                            HttpServletRequest httpRequest) {
-        try {
-            String userId = (String) httpRequest.getAttribute("userId");
-            String role   = (String) httpRequest.getAttribute("userRole");
-            return ResponseEntity.ok(projectService.updateProject(id, userId, "ADMIN".equals(role), request));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<ProjectDto.ProjectResponse> updateProject(
+            @PathVariable String id,
+            @Valid @RequestBody ProjectDto.UpdateRequest request) {
+        UserPrincipal principal = SecurityUtils.requireCurrentUser();
+        return ResponseEntity.ok(projectService.updateProject(id, principal.getId(), principal.isAdmin(), request));
     }
 
     @PostMapping("/{id}/members")
-    public ResponseEntity<?> addMember(@PathVariable String id,
-                                        @Valid @RequestBody ProjectDto.AddMemberRequest request,
-                                        HttpServletRequest httpRequest) {
-        try {
-            String userId = (String) httpRequest.getAttribute("userId");
-            String role   = (String) httpRequest.getAttribute("userRole");
-            return ResponseEntity.ok(projectService.addMember(id, userId, "ADMIN".equals(role), request));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<ProjectDto.ProjectResponse> addMember(
+            @PathVariable String id,
+            @Valid @RequestBody ProjectDto.AddMemberRequest request) {
+        UserPrincipal principal = SecurityUtils.requireCurrentUser();
+        return ResponseEntity.ok(projectService.addMember(id, principal.getId(), principal.isAdmin(), request));
     }
 
     @DeleteMapping("/{id}/members/{memberId}")
-    public ResponseEntity<?> removeMember(@PathVariable String id,
-                                           @PathVariable String memberId,
-                                           HttpServletRequest httpRequest) {
-        try {
-            String userId = (String) httpRequest.getAttribute("userId");
-            String role   = (String) httpRequest.getAttribute("userRole");
-            return ResponseEntity.ok(projectService.removeMember(id, memberId, userId, "ADMIN".equals(role)));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<ProjectDto.ProjectResponse> removeMember(
+            @PathVariable String id,
+            @PathVariable String memberId) {
+        UserPrincipal principal = SecurityUtils.requireCurrentUser();
+        return ResponseEntity.ok(projectService.removeMember(id, memberId, principal.getId(), principal.isAdmin()));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> deleteProject(@PathVariable String id, HttpServletRequest httpRequest) {
-        try {
-            String userId = (String) httpRequest.getAttribute("userId");
-            String role   = (String) httpRequest.getAttribute("userRole");
-            projectService.deleteProject(id, userId, "ADMIN".equals(role));
-            return ResponseEntity.ok(Map.of("message", "Project deleted successfully"));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<Map<String, String>> deleteProject(@PathVariable String id) {
+        UserPrincipal principal = SecurityUtils.requireCurrentUser();
+        projectService.deleteProject(id, principal.getId(), principal.isAdmin());
+        return ResponseEntity.ok(Map.of("message", "Project deleted successfully"));
+    }
+
+    @GetMapping("/{id}/activities")
+    public ResponseEntity<List<ActivityDto.ActivityResponse>> getProjectActivities(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "25") int limit) {
+        UserPrincipal principal = SecurityUtils.requireCurrentUser();
+        return ResponseEntity.ok(
+                activityService.getProjectActivities(id, principal.getId(), principal.isAdmin(), limit));
     }
 }

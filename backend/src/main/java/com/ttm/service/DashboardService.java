@@ -1,7 +1,7 @@
 package com.ttm.service;
 
+import com.ttm.dto.ActivityDto;
 import com.ttm.dto.TaskDto;
-import com.ttm.dto.UserResponse;
 import com.ttm.model.Project;
 import com.ttm.model.Task;
 import com.ttm.repository.ProjectRepository;
@@ -10,7 +10,10 @@ import com.ttm.repository.UserRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -19,12 +22,19 @@ public class DashboardService {
     private final ProjectRepository projectRepository;
     private final TaskRepository taskRepository;
     private final UserRepository userRepository;
+    private final TaskService taskService;
+    private final ActivityService activityService;
 
-    public DashboardService(ProjectRepository projectRepository, TaskRepository taskRepository,
-                            UserRepository userRepository) {
+    public DashboardService(ProjectRepository projectRepository,
+                            TaskRepository taskRepository,
+                            UserRepository userRepository,
+                            TaskService taskService,
+                            ActivityService activityService) {
         this.projectRepository = projectRepository;
         this.taskRepository = taskRepository;
         this.userRepository = userRepository;
+        this.taskService = taskService;
+        this.activityService = activityService;
     }
 
     public DashboardStats getDashboardStats(String userId, boolean isAdmin) {
@@ -38,73 +48,80 @@ public class DashboardService {
         stats.setActiveProjects((int) projects.stream()
                 .filter(p -> p.getStatus() == Project.Status.ACTIVE).count());
 
+        List<String> projectIds = projects.stream().map(Project::getId).toList();
+        List<Task> projectTasks = projectIds.isEmpty() ? List.of() : taskRepository.findByProjectIdIn(projectIds);
+
+        List<Task> relevantTasks = isAdmin
+                ? taskRepository.findAll()
+                : taskRepository.findByAssigneeId(userId);
+
+        LocalDate today = LocalDate.now();
+        LocalDate nextWeek = today.plusDays(7);
+
+        stats.setTotalTasks(relevantTasks.size());
+        stats.setCompletedTasks((int) relevantTasks.stream()
+                .filter(t -> t.getStatus() == Task.Status.DONE).count());
+        stats.setInProgressTasks((int) relevantTasks.stream()
+                .filter(t -> t.getStatus() == Task.Status.IN_PROGRESS).count());
+        stats.setOverdueTasks((int) relevantTasks.stream()
+                .filter(t -> t.getDueDate() != null && t.getDueDate().isBefore(today)
+                        && t.getStatus() != Task.Status.DONE).count());
+
         if (isAdmin) {
-            List<Task> allTasks = taskRepository.findAll();
-            stats.setTotalTasks(allTasks.size());
-            stats.setCompletedTasks((int) allTasks.stream().filter(t -> t.getStatus() == Task.Status.DONE).count());
-            stats.setInProgressTasks((int) allTasks.stream().filter(t -> t.getStatus() == Task.Status.IN_PROGRESS).count());
-            stats.setOverdueTasks((int) allTasks.stream()
-                    .filter(t -> t.getDueDate() != null && t.getDueDate().isBefore(LocalDate.now())
-                            && t.getStatus() != Task.Status.DONE).count());
             stats.setTotalMembers((int) userRepository.count());
-            stats.setRecentTasks(allTasks.stream()
-                    .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
-                    .limit(10).map(this::toTaskResponse).collect(Collectors.toList()));
-        } else {
-            long total = taskRepository.countByAssigneeId(userId);
-            long done  = taskRepository.countByAssigneeIdAndStatus(userId, Task.Status.DONE);
-            stats.setTotalTasks((int) total);
-            stats.setCompletedTasks((int) done);
-            List<Task> myTasks = taskRepository.findByAssigneeId(userId);
-            stats.setInProgressTasks((int) myTasks.stream().filter(t -> t.getStatus() == Task.Status.IN_PROGRESS).count());
-            stats.setOverdueTasks((int) taskRepository
-                    .findByAssigneeIdAndDueDateBeforeAndStatusNot(userId, LocalDate.now(), Task.Status.DONE).size());
-            stats.setRecentTasks(myTasks.stream()
-                    .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
-                    .limit(10).map(this::toTaskResponse).collect(Collectors.toList()));
         }
+
+        Comparator<Task> byCreatedDesc = Comparator.comparing(
+                Task::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder()));
+
+        List<Task> recent = relevantTasks.stream()
+                .sorted(byCreatedDesc)
+                .limit(10)
+                .toList();
+        stats.setRecentTasks(taskService.toResponses(recent));
+
+        List<Task> upcoming = relevantTasks.stream()
+                .filter(t -> t.getDueDate() != null
+                        && t.getStatus() != Task.Status.DONE
+                        && !t.getDueDate().isBefore(today)
+                        && !t.getDueDate().isAfter(nextWeek))
+                .sorted(Comparator.comparing(Task::getDueDate))
+                .limit(10)
+                .toList();
+        stats.setUpcomingDeadlines(taskService.toResponses(upcoming));
+
+        Map<String, Long> byStatus = new LinkedHashMap<>();
+        for (Task.Status s : Task.Status.values()) {
+            byStatus.put(s.name(), relevantTasks.stream().filter(t -> t.getStatus() == s).count());
+        }
+        stats.setTasksByStatus(byStatus);
+
+        Map<String, Long> byPriority = new LinkedHashMap<>();
+        for (Task.Priority p : Task.Priority.values()) {
+            byPriority.put(p.name(), relevantTasks.stream().filter(t -> t.getPriority() == p).count());
+        }
+        stats.setTasksByPriority(byPriority);
+
+        Map<String, List<Task>> tasksByProject = projectTasks.stream()
+                .collect(Collectors.groupingBy(Task::getProjectId));
 
         stats.setProjectProgress(projects.stream().limit(5).map(p -> {
             ProjectProgress pp = new ProjectProgress();
             pp.setProjectId(p.getId());
             pp.setProjectName(p.getName());
-            long total = taskRepository.countByProjectIdAndStatus(p.getId(), Task.Status.TODO)
-                    + taskRepository.countByProjectIdAndStatus(p.getId(), Task.Status.IN_PROGRESS)
-                    + taskRepository.countByProjectIdAndStatus(p.getId(), Task.Status.IN_REVIEW)
-                    + taskRepository.countByProjectIdAndStatus(p.getId(), Task.Status.DONE);
-            long done = taskRepository.countByProjectIdAndStatus(p.getId(), Task.Status.DONE);
-            pp.setTotalTasks((int) total);
-            pp.setCompletedTasks((int) done);
-            pp.setProgress(total == 0 ? 0 : (int) (done * 100 / total));
+            List<Task> tasks = tasksByProject.getOrDefault(p.getId(), List.of());
+            int total = tasks.size();
+            int done = (int) tasks.stream().filter(t -> t.getStatus() == Task.Status.DONE).count();
+            pp.setTotalTasks(total);
+            pp.setCompletedTasks(done);
+            pp.setProgress(total == 0 ? 0 : (done * 100 / total));
             return pp;
         }).collect(Collectors.toList()));
 
+        stats.setRecentActivities(activityService.getMyActivities(userId, isAdmin, 10));
+
         return stats;
     }
-
-    private TaskDto.TaskResponse toTaskResponse(Task task) {
-        TaskDto.TaskResponse res = new TaskDto.TaskResponse();
-        res.setId(task.getId());
-        res.setTitle(task.getTitle());
-        res.setProjectId(task.getProjectId());
-        res.setPriority(task.getPriority().name());
-        res.setStatus(task.getStatus().name());
-        res.setDueDate(task.getDueDate());
-        res.setCreatedAt(task.getCreatedAt());
-        if (task.getDueDate() != null && task.getStatus() != Task.Status.DONE) {
-            res.setOverdue(task.getDueDate().isBefore(LocalDate.now()));
-        }
-        projectRepository.findById(task.getProjectId()).ifPresent(p -> res.setProjectName(p.getName()));
-        if (task.getAssigneeId() != null) {
-            userRepository.findById(task.getAssigneeId()).ifPresent(u -> {
-                res.setAssigneeName(u.getName());
-                res.setAssigneeAvatarColor(u.getAvatarColor());
-            });
-        }
-        return res;
-    }
-
-    // ---- Inner DTOs (no Lombok) ----
 
     public static class DashboardStats {
         private int totalProjects;
@@ -113,9 +130,13 @@ public class DashboardService {
         private int completedTasks;
         private int inProgressTasks;
         private int overdueTasks;
-        private int totalMembers;
+        private Integer totalMembers;
         private List<TaskDto.TaskResponse> recentTasks;
+        private List<TaskDto.TaskResponse> upcomingDeadlines;
+        private Map<String, Long> tasksByStatus;
+        private Map<String, Long> tasksByPriority;
         private List<ProjectProgress> projectProgress;
+        private List<ActivityDto.ActivityResponse> recentActivities;
 
         public int getTotalProjects() { return totalProjects; }
         public void setTotalProjects(int v) { this.totalProjects = v; }
@@ -135,14 +156,26 @@ public class DashboardService {
         public int getOverdueTasks() { return overdueTasks; }
         public void setOverdueTasks(int v) { this.overdueTasks = v; }
 
-        public int getTotalMembers() { return totalMembers; }
-        public void setTotalMembers(int v) { this.totalMembers = v; }
+        public Integer getTotalMembers() { return totalMembers; }
+        public void setTotalMembers(Integer v) { this.totalMembers = v; }
 
         public List<TaskDto.TaskResponse> getRecentTasks() { return recentTasks; }
         public void setRecentTasks(List<TaskDto.TaskResponse> v) { this.recentTasks = v; }
 
+        public List<TaskDto.TaskResponse> getUpcomingDeadlines() { return upcomingDeadlines; }
+        public void setUpcomingDeadlines(List<TaskDto.TaskResponse> v) { this.upcomingDeadlines = v; }
+
+        public Map<String, Long> getTasksByStatus() { return tasksByStatus; }
+        public void setTasksByStatus(Map<String, Long> v) { this.tasksByStatus = v; }
+
+        public Map<String, Long> getTasksByPriority() { return tasksByPriority; }
+        public void setTasksByPriority(Map<String, Long> v) { this.tasksByPriority = v; }
+
         public List<ProjectProgress> getProjectProgress() { return projectProgress; }
         public void setProjectProgress(List<ProjectProgress> v) { this.projectProgress = v; }
+
+        public List<ActivityDto.ActivityResponse> getRecentActivities() { return recentActivities; }
+        public void setRecentActivities(List<ActivityDto.ActivityResponse> v) { this.recentActivities = v; }
     }
 
     public static class ProjectProgress {

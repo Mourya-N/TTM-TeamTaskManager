@@ -1,70 +1,40 @@
 package com.ttm.controller;
 
-import com.ttm.dto.UserResponse;
-import com.ttm.model.User;
-import com.ttm.repository.UserRepository;
+import com.ttm.dto.ActivityDto;
+import com.ttm.security.SecurityUtils;
+import com.ttm.security.UserPrincipal;
+import com.ttm.service.ActivityService;
 import com.ttm.service.DashboardService;
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api")
 public class DashboardController {
 
     private final DashboardService dashboardService;
-    private final UserRepository userRepository;
+    private final ActivityService activityService;
 
-    public DashboardController(DashboardService dashboardService, UserRepository userRepository) {
+    public DashboardController(DashboardService dashboardService, ActivityService activityService) {
         this.dashboardService = dashboardService;
-        this.userRepository = userRepository;
+        this.activityService = activityService;
     }
 
     @GetMapping("/dashboard")
-    public ResponseEntity<DashboardService.DashboardStats> getDashboard(HttpServletRequest request) {
-        String userId = (String) request.getAttribute("userId");
-        String role   = (String) request.getAttribute("userRole");
-        return ResponseEntity.ok(dashboardService.getDashboardStats(userId, "ADMIN".equals(role)));
+    public ResponseEntity<DashboardService.DashboardStats> getDashboard() {
+        UserPrincipal principal = SecurityUtils.requireCurrentUser();
+        return ResponseEntity.ok(dashboardService.getDashboardStats(principal.getId(), principal.isAdmin()));
     }
 
-    @GetMapping("/users")
-    public ResponseEntity<?> getAllUsers(HttpServletRequest request) {
-        String role = (String) request.getAttribute("userRole");
-        if (!"ADMIN".equals(role)) {
-            return ResponseEntity.status(403).body(Map.of("error", "Admin access required"));
-        }
-        List<UserResponse> users = userRepository.findAll().stream()
-                .map(UserResponse::from).collect(Collectors.toList());
-        return ResponseEntity.ok(users);
-    }
-
-    @GetMapping("/users/me")
-    public ResponseEntity<?> getCurrentUser(HttpServletRequest request) {
-        String userId = (String) request.getAttribute("userId");
-        return userRepository.findById(userId)
-                .map(user -> ResponseEntity.ok(UserResponse.from(user)))
-                .orElse(ResponseEntity.notFound().build());
-    }
-
-    @PatchMapping("/users/{id}/role")
-    public ResponseEntity<?> updateUserRole(@PathVariable String id,
-                                             @RequestBody Map<String, String> body,
-                                             HttpServletRequest request) {
-        String role = (String) request.getAttribute("userRole");
-        if (!"ADMIN".equals(role)) {
-            return ResponseEntity.status(403).body(Map.of("error", "Admin access required"));
-        }
-        return userRepository.findById(id).map(user -> {
-            String newRole = body.get("role");
-            if (newRole != null) {
-                user.setRole(User.Role.valueOf(newRole.toUpperCase()));
-                userRepository.save(user);
-            }
-            return ResponseEntity.ok(UserResponse.from(user));
-        }).orElse(ResponseEntity.notFound().build());
+    @GetMapping("/activities/my")
+    public ResponseEntity<List<ActivityDto.ActivityResponse>> getMyActivities(
+            @RequestParam(defaultValue = "25") int limit) {
+        UserPrincipal principal = SecurityUtils.requireCurrentUser();
+        return ResponseEntity.ok(activityService.getMyActivities(principal.getId(), principal.isAdmin(), limit));
     }
 }
