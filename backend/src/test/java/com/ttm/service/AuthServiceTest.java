@@ -11,6 +11,7 @@ import com.ttm.model.RefreshToken;
 import com.ttm.model.User;
 import com.ttm.repository.RefreshTokenRepository;
 import com.ttm.repository.UserRepository;
+import com.ttm.security.GoogleTokenVerifier;
 import com.ttm.security.JwtUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,7 @@ class AuthServiceTest {
 
     @Mock private UserRepository userRepository;
     @Mock private RefreshTokenRepository refreshTokenRepository;
+    @Mock private GoogleTokenVerifier googleTokenVerifier;
     @Mock private ActivityService activityService;
 
     private PasswordEncoder passwordEncoder;
@@ -49,7 +51,8 @@ class AuthServiceTest {
         ReflectionTestUtils.setField(jwtUtils, "jwtExpiration", 3600000L);
         ReflectionTestUtils.setField(jwtUtils, "refreshExpiration", 604800000L);
 
-        authService = new AuthService(userRepository, refreshTokenRepository, passwordEncoder, jwtUtils, activityService);
+        authService = new AuthService(userRepository, refreshTokenRepository, passwordEncoder,
+                jwtUtils, googleTokenVerifier, activityService);
         ReflectionTestUtils.setField(authService, "maxFailedAttempts", 5);
         ReflectionTestUtils.setField(authService, "lockDurationMinutes", 15L);
         ReflectionTestUtils.setField(authService, "adminInviteCode", "SECRET-ADMIN-2026");
@@ -232,5 +235,81 @@ class AuthServiceTest {
         ArgumentCaptor<ActivityLog.Action> actionCaptor = ArgumentCaptor.forClass(ActivityLog.Action.class);
         verify(activityService).log(isNull(), isNull(), eq("u1"), actionCaptor.capture(), anyString(), anyMap());
         assertEquals(ActivityLog.Action.PASSWORD_CHANGED, actionCaptor.getValue());
+    }
+
+    @Test
+    void googleAuth_newUserSignup_createsGoogleUserWithMemberRoleAfterFirstUser() {
+        GoogleTokenVerifier.GoogleUserInfo googleInfo = new GoogleTokenVerifier.GoogleUserInfo(
+                "google-sub-123", "guser@example.com", true, "Google User", "https://example.com/pic.png");
+        when(googleTokenVerifier.verify("valid-id-token")).thenReturn(googleInfo);
+        when(userRepository.findByGoogleId("google-sub-123")).thenReturn(Optional.empty());
+        when(userRepository.findByEmail("guser@example.com")).thenReturn(Optional.empty());
+        when(userRepository.count()).thenReturn(2L);
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId("ug1");
+            return u;
+        });
+        when(refreshTokenRepository.save(any(RefreshToken.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AuthDto.GoogleAuthRequest req = new AuthDto.GoogleAuthRequest();
+        req.setIdToken("valid-id-token");
+
+        AuthDto.AuthResponse res = authService.authenticateWithGoogle(req, "127.0.0.1", "JUnit");
+        assertEquals("MEMBER", res.getUser().getRole());
+        assertEquals("GOOGLE", res.getUser().getAuthProvider());
+        assertEquals("https://example.com/pic.png", res.getUser().getAvatarUrl());
+        assertNotNull(res.getToken());
+        assertNotNull(res.getRefreshToken());
+    }
+
+    @Test
+    void googleAuth_existingLocalUser_linksGoogleAccountSafely() {
+        User existing = new User();
+        existing.setId("u1");
+        existing.setName("Local User");
+        existing.setEmail("local@example.com");
+        existing.setPassword("hashed");
+        existing.setAuthProvider(User.AuthProvider.LOCAL);
+        existing.setRole(User.Role.MEMBER);
+        existing.setActive(true);
+
+        GoogleTokenVerifier.GoogleUserInfo googleInfo = new GoogleTokenVerifier.GoogleUserInfo(
+                "google-sub-999", "local@example.com", true, "Local User", null);
+        when(googleTokenVerifier.verify("valid-id-token")).thenReturn(googleInfo);
+        when(userRepository.findByGoogleId("google-sub-999")).thenReturn(Optional.empty());
+        when(userRepository.findByEmail("local@example.com")).thenReturn(Optional.of(existing));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(refreshTokenRepository.save(any(RefreshToken.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AuthDto.GoogleAuthRequest req = new AuthDto.GoogleAuthRequest();
+        req.setIdToken("valid-id-token");
+
+        AuthDto.AuthResponse res = authService.authenticateWithGoogle(req, "127.0.0.1", "JUnit");
+        assertEquals("google-sub-999", existing.getGoogleId());
+        assertEquals(User.AuthProvider.LOCAL_AND_GOOGLE, existing.getAuthProvider());
+        assertEquals("LOCAL_AND_GOOGLE", res.getUser().getAuthProvider());
+    }
+
+    @Test
+    void login_googleOnlyUserWithoutPassword_throwsClearUnauthorized() {
+        User googleOnly = new User();
+        googleOnly.setId("ug1");
+        googleOnly.setEmail("gonly@example.com");
+        googleOnly.setPassword(null);
+        googleOnly.setAuthProvider(User.AuthProvider.GOOGLE);
+        googleOnly.setActive(true);
+
+        when(userRepository.findByEmail("gonly@example.com")).thenReturn(Optional.of(googleOnly));
+
+        AuthDto.LoginRequest req = new AuthDto.LoginRequest();
+        req.setEmail("gonly@example.com");
+        req.setPassword("AnyPass123");
+
+        UnauthorizedException ex = assertThrows(
+                UnauthorizedException.class,
+                () -> authService.login(req, "127.0.0.1", "JUnit")
+        );
+        assertTrue(ex.getMessage().contains("Google Sign-In"));
     }
 }

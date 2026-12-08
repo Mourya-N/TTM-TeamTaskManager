@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { authApi } from '../api/api';
+import GoogleAuthButton from '../components/GoogleAuthButton';
 import toast from 'react-hot-toast';
 import { Rocket, User, Mail, Lock, KeyRound, ArrowRight, Eye, EyeOff, Check } from 'lucide-react';
 
@@ -183,6 +184,8 @@ export default function SignupPage() {
             )}
           </button>
         </form>
+
+        <GoogleAuthButton mode="signup" adminInviteCode={form.adminInviteCode} />
 
         <div style={{ marginTop: '1.75rem', textAlign: 'center', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
           Already have an account?{' '}

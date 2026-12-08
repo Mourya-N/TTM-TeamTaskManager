@@ -6,6 +6,7 @@ import com.ttm.dto.AuthDto;
 import com.ttm.exception.GlobalExceptionHandler;
 import com.ttm.model.User;
 import com.ttm.repository.UserRepository;
+import com.ttm.security.GoogleTokenVerifier;
 import com.ttm.security.JwtAuthFilter;
 import com.ttm.security.JwtUtils;
 import com.ttm.security.RateLimitFilter;
@@ -46,6 +47,7 @@ class AuthControllerWebMvcTest {
     @Autowired private JwtUtils jwtUtils;
 
     @MockBean private AuthService authService;
+    @MockBean private GoogleTokenVerifier googleTokenVerifier;
     @MockBean private UserService userService;
     @MockBean private ProjectService projectService;
     @MockBean private ActivityService activityService;
@@ -136,5 +138,26 @@ class AuthControllerWebMvcTest {
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists("Retry-After"))
                 .andExpect(jsonPath("$.code").value("RATE_LIMIT_EXCEEDED"));
+    }
+
+    @Test
+    void providersEndpoint_isPublicAndReturnsGoogleStatus() throws Exception {
+        when(googleTokenVerifier.isConfigured()).thenReturn(true);
+        when(googleTokenVerifier.getClientId()).thenReturn("test-client-id.apps.googleusercontent.com");
+
+        mockMvc.perform(get("/api/auth/providers"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.googleEnabled").value(true))
+                .andExpect(jsonPath("$.googleClientId").value("test-client-id.apps.googleusercontent.com"));
+    }
+
+    @Test
+    void googleAuth_missingIdToken_returns400ValidationError() throws Exception {
+        mockMvc.perform(post("/api/auth/google")
+                        .header("X-Forwarded-For", "203.0.113.51")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.idToken").exists());
     }
 }

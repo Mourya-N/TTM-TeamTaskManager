@@ -59,6 +59,19 @@ public class AuthDto {
         public void setPassword(String password) { this.password = password; }
     }
 
+    public static class GoogleAuthRequest {
+        @NotBlank(message = "Google ID token is required")
+        private String idToken;
+
+        private String adminInviteCode;
+
+        public String getIdToken() { return idToken; }
+        public void setIdToken(String idToken) { this.idToken = idToken; }
+
+        public String getAdminInviteCode() { return adminInviteCode; }
+        public void setAdminInviteCode(String adminInviteCode) { this.adminInviteCode = adminInviteCode; }
+    }
+
     public static class RefreshTokenRequest {
         @NotBlank(message = "Refresh token is required")
         private String refreshToken;

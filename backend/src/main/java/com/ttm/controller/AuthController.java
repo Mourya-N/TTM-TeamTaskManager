@@ -1,6 +1,7 @@
 package com.ttm.controller;
 
 import com.ttm.dto.AuthDto;
+import com.ttm.security.GoogleTokenVerifier;
 import com.ttm.security.RateLimitFilter;
 import com.ttm.security.SecurityUtils;
 import com.ttm.security.UserPrincipal;
@@ -19,14 +20,24 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final GoogleTokenVerifier googleTokenVerifier;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, GoogleTokenVerifier googleTokenVerifier) {
         this.authService = authService;
+        this.googleTokenVerifier = googleTokenVerifier;
     }
 
     @GetMapping("/health")
     public ResponseEntity<Map<String, String>> health() {
         return ResponseEntity.ok(Map.of("status", "OK"));
+    }
+
+    @GetMapping("/providers")
+    public ResponseEntity<Map<String, Object>> providers() {
+        return ResponseEntity.ok(Map.of(
+                "googleEnabled", googleTokenVerifier.isConfigured(),
+                "googleClientId", googleTokenVerifier.getClientId()
+        ));
     }
 
     @PostMapping("/signup")
@@ -48,6 +59,20 @@ public class AuthController {
             @Valid @RequestBody AuthDto.LoginRequest request,
             HttpServletRequest httpRequest) {
         AuthDto.AuthResponse response = authService.login(
+                request,
+                RateLimitFilter.resolveClientIp(httpRequest),
+                httpRequest.getHeader("User-Agent")
+        );
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(response);
+    }
+
+    @PostMapping("/google")
+    public ResponseEntity<AuthDto.AuthResponse> googleAuth(
+            @Valid @RequestBody AuthDto.GoogleAuthRequest request,
+            HttpServletRequest httpRequest) {
+        AuthDto.AuthResponse response = authService.authenticateWithGoogle(
                 request,
                 RateLimitFilter.resolveClientIp(httpRequest),
                 httpRequest.getHeader("User-Agent")

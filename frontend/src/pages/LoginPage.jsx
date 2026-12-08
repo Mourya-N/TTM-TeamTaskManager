@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { authApi } from '../api/api';
+import GoogleAuthButton from '../components/GoogleAuthButton';
 import toast from 'react-hot-toast';
 import { Rocket, Mail, Lock, ArrowRight, Eye, EyeOff } from 'lucide-react';
 
@@ -109,6 +110,8 @@ export default function LoginPage() {
             )}
           </button>
         </form>
+
+        <GoogleAuthButton mode="signin" />
 
         <div style={{ marginTop: '2rem', textAlign: 'center', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
           New to the platform?{' '}

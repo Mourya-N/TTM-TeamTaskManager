@@ -19,6 +19,12 @@ public class User {
     private String password;
     private Role role = Role.MEMBER;
     private String avatarColor;
+    private String avatarUrl;
+    private AuthProvider authProvider = AuthProvider.LOCAL;
+
+    @Indexed(unique = true, sparse = true)
+    private String googleId;
+
     private LocalDateTime createdAt = LocalDateTime.now();
     private LocalDateTime updatedAt = LocalDateTime.now();
     private boolean active = true;
@@ -31,6 +37,7 @@ public class User {
     private LocalDateTime passwordUpdatedAt;
 
     public enum Role { ADMIN, MEMBER }
+    public enum AuthProvider { LOCAL, GOOGLE, LOCAL_AND_GOOGLE }
 
     public boolean isLocked() {
         return lockedUntil != null && lockedUntil.isAfter(LocalDateTime.now());
@@ -57,6 +64,15 @@ public class User {
 
     public String getAvatarColor() { return avatarColor; }
     public void setAvatarColor(String avatarColor) { this.avatarColor = avatarColor; }
+
+    public String getAvatarUrl() { return avatarUrl; }
+    public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
+
+    public AuthProvider getAuthProvider() { return authProvider; }
+    public void setAuthProvider(AuthProvider authProvider) { this.authProvider = authProvider; }
+
+    public String getGoogleId() { return googleId; }
+    public void setGoogleId(String googleId) { this.googleId = googleId; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

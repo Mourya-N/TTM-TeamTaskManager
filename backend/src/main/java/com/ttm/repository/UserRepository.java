@@ -11,6 +11,7 @@ import java.util.Optional;
 @Repository
 public interface UserRepository extends MongoRepository<User, String> {
     Optional<User> findByEmail(String email);
+    Optional<User> findByGoogleId(String googleId);
     boolean existsByEmail(String email);
     long countByRoleAndActiveTrue(User.Role role);
 

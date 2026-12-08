@@ -145,32 +145,46 @@ export default function ProfileModal({ onClose }) {
           </form>
         ) : (
           <div>
-            <form onSubmit={handlePasswordChange}>
-              <div className="form-group">
-                <label className="form-label">Current Password</label>
-                <input
-                  type="password"
-                  className="form-input"
-                  value={passwords.currentPassword}
-                  onChange={(e) => setPasswords({ ...passwords, currentPassword: e.target.value })}
-                  required
-                />
+            {user?.authProvider === 'GOOGLE' ? (
+              <div style={{
+                padding: '0.9rem 1rem',
+                borderRadius: '10px',
+                background: '#eff6ff',
+                border: '1px solid #bfdbfe',
+                fontSize: '0.85rem',
+                color: '#1e40af',
+                fontWeight: 600,
+              }}>
+                This account signs in securely with Google. Password management is handled by your Google account.
               </div>
-              <div className="form-group">
-                <label className="form-label">New Password</label>
-                <input
-                  type="password"
-                  className="form-input"
-                  placeholder="Min. 8 chars (letters & numbers)"
-                  value={passwords.newPassword}
-                  onChange={(e) => setPasswords({ ...passwords, newPassword: e.target.value })}
-                  required
-                />
-              </div>
-              <button type="submit" className="btn btn-primary w-full" disabled={saving}>
-                {saving ? 'Updating...' : 'Update Password'}
-              </button>
-            </form>
+            ) : (
+              <form onSubmit={handlePasswordChange}>
+                <div className="form-group">
+                  <label className="form-label">Current Password</label>
+                  <input
+                    type="password"
+                    className="form-input"
+                    value={passwords.currentPassword}
+                    onChange={(e) => setPasswords({ ...passwords, currentPassword: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">New Password</label>
+                  <input
+                    type="password"
+                    className="form-input"
+                    placeholder="Min. 8 chars (letters & numbers)"
+                    value={passwords.newPassword}
+                    onChange={(e) => setPasswords({ ...passwords, newPassword: e.target.value })}
+                    required
+                  />
+                </div>
+                <button type="submit" className="btn btn-primary w-full" disabled={saving}>
+                  {saving ? 'Updating...' : 'Update Password'}
+                </button>
+              </form>
+            )}
 
             <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border)' }}>
               <div style={{ fontSize: '0.85rem', fontWeight: 700, marginBottom: '0.35rem' }}>Session Control</div>

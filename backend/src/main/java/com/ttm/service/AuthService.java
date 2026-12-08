@@ -13,6 +13,7 @@ import com.ttm.model.RefreshToken;
 import com.ttm.model.User;
 import com.ttm.repository.RefreshTokenRepository;
 import com.ttm.repository.UserRepository;
+import com.ttm.security.GoogleTokenVerifier;
 import com.ttm.security.JwtUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -40,6 +41,7 @@ public class AuthService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
+    private final GoogleTokenVerifier googleTokenVerifier;
     private final ActivityService activityService;
 
     @Value("${app.security.max-failed-attempts:5}")
@@ -55,11 +57,13 @@ public class AuthService {
                        RefreshTokenRepository refreshTokenRepository,
                        PasswordEncoder passwordEncoder,
                        JwtUtils jwtUtils,
+                       GoogleTokenVerifier googleTokenVerifier,
                        ActivityService activityService) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtils = jwtUtils;
+        this.googleTokenVerifier = googleTokenVerifier;
         this.activityService = activityService;
     }
 
@@ -101,6 +105,10 @@ public class AuthService {
             throw new AccountLockedException("Account is temporarily locked due to multiple failed login attempts. Try again later.");
         }
 
+        if (user.getPassword() == null || user.getPassword().isBlank()) {
+            throw new UnauthorizedException("This account uses Google Sign-In. Please continue with Google.");
+        }
+
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             recordFailedLogin(user);
             throw new UnauthorizedException("Invalid email or password");
@@ -112,6 +120,61 @@ public class AuthService {
         user.setUpdatedAt(LocalDateTime.now());
         User saved = userRepository.save(user);
 
+        return issueAuthTokens(saved, ipAddress, userAgent);
+    }
+
+    public AuthDto.AuthResponse authenticateWithGoogle(AuthDto.GoogleAuthRequest request,
+                                                       String ipAddress, String userAgent) {
+        GoogleTokenVerifier.GoogleUserInfo googleUser = googleTokenVerifier.verify(request.getIdToken());
+
+        User user = userRepository.findByGoogleId(googleUser.subject())
+                .or(() -> userRepository.findByEmail(googleUser.email()))
+                .orElse(null);
+
+        if (user != null) {
+            if (!user.isActive()) {
+                throw new ForbiddenException("Account is deactivated. Please contact an administrator.");
+            }
+            if (user.isLocked()) {
+                throw new AccountLockedException("Account is temporarily locked. Try again later.");
+            }
+
+            if (user.getGoogleId() == null) {
+                user.setGoogleId(googleUser.subject());
+            }
+            if (user.getAuthProvider() == User.AuthProvider.LOCAL) {
+                user.setAuthProvider(User.AuthProvider.LOCAL_AND_GOOGLE);
+            } else if (user.getAuthProvider() == null) {
+                user.setAuthProvider(User.AuthProvider.GOOGLE);
+            }
+            if (googleUser.pictureUrl() != null && !googleUser.pictureUrl().isBlank()) {
+                user.setAvatarUrl(googleUser.pictureUrl());
+            }
+            user.setFailedLoginAttempts(0);
+            user.setLockedUntil(null);
+            user.setLastLoginAt(LocalDateTime.now());
+            user.setUpdatedAt(LocalDateTime.now());
+            User saved = userRepository.save(user);
+            return issueAuthTokens(saved, ipAddress, userAgent);
+        }
+
+        User newUser = new User();
+        newUser.setName(googleUser.name());
+        newUser.setEmail(googleUser.email());
+        newUser.setGoogleId(googleUser.subject());
+        newUser.setAuthProvider(User.AuthProvider.GOOGLE);
+        newUser.setAvatarUrl(googleUser.pictureUrl());
+        newUser.setAvatarColor(AVATAR_COLORS.get(RANDOM.nextInt(AVATAR_COLORS.size())));
+        newUser.setLastLoginAt(LocalDateTime.now());
+
+        long userCount = userRepository.count();
+        if (userCount == 0 || isValidAdminInviteCode(request.getAdminInviteCode())) {
+            newUser.setRole(User.Role.ADMIN);
+        } else {
+            newUser.setRole(User.Role.MEMBER);
+        }
+
+        User saved = userRepository.save(newUser);
         return issueAuthTokens(saved, ipAddress, userAgent);
     }
 
@@ -175,6 +238,9 @@ public class AuthService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
+        if (user.getPassword() == null || user.getPassword().isBlank()) {
+            throw new BadRequestException("Google-authenticated accounts manage passwords via Google");
+        }
         if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
             throw new UnauthorizedException("Current password is incorrect");
         }

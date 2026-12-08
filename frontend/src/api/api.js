@@ -62,8 +62,10 @@ api.interceptors.response.use(
 
 // Auth
 export const authApi = {
+  providers:      ()     => api.get('/auth/providers'),
   signup:         (data) => api.post('/auth/signup', data),
   login:          (data) => api.post('/auth/login', data),
+  google:         (data) => api.post('/auth/google', data),
   refresh:        (data) => api.post('/auth/refresh', data),
   logout:         (data) => api.post('/auth/logout', data),
   logoutAll:      ()     => api.post('/auth/logout-all'),
